@@ -36,7 +36,7 @@ export default function HomePage() {
           <span className="pill"><span className="pulse-dot" /> LISTO PARA EMPEZAR</span>
           <h2>Tu próximo entrenamiento<br />empieza aquí.</h2>
           <p>Selecciona un grupo y decide libremente qué ejercicio quieres hacer primero.</p>
-          <Link className="primary-button" to="/grupos">Elegir entrenamiento <ArrowRight size={18} /></Link>
+          <Link className="primary-button" to="/elegir-entrenamiento">Elegir entrenamiento <ArrowRight size={18} /></Link>
         </div>
         <div className="hero-icon"><Dumbbell size={76} strokeWidth={1.2} /></div>
       </section>

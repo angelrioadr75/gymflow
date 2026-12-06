@@ -49,6 +49,8 @@ export type WorkoutSession = {
   finishedAt?: string;
   status: 'in_progress' | 'completed' | 'interrupted';
   notes: string;
+  /** Identificador de la sesión combinada a la que pertenece, si procede. */
+  combinedSessionId?: string;
 };
 
 export type WorkoutSetProgress = {
@@ -57,6 +59,63 @@ export type WorkoutSetProgress = {
   completedAt?: string;
   completedReps: number[];
   ladderBlockIndex: number;
+};
+
+
+export type CardioInterval = {
+  id: string;
+  durationSeconds: number;
+  speedKmh: number;
+  inclinePercent: number;
+};
+
+export type CardioRoutine = {
+  id: string;
+  name: string;
+  description: string;
+  intervals: CardioInterval[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CardioIntervalLog = CardioInterval & {
+  position: number;
+  startedAt: string;
+  finishedAt?: string;
+  elapsedSeconds: number;
+};
+
+export type CardioSession = {
+  id: string;
+  routineId?: string;
+  routineName: string;
+  startedAt: string;
+  finishedAt?: string;
+  status: 'in_progress' | 'completed' | 'interrupted';
+  intervalLogs: CardioIntervalLog[];
+  durationSeconds: number;
+  distanceKm: number;
+  averageSpeedKmh: number;
+  maxSpeedKmh: number;
+  maxInclinePercent: number;
+  currentIntervalIndex?: number;
+  currentIntervalRemainingSeconds?: number;
+  isPaused?: boolean;
+  /** Identificador de la sesión combinada a la que pertenece, si procede. */
+  combinedSessionId?: string;
+};
+
+export type CombinedSession = {
+  id: string;
+  name: string;
+  startedAt: string;
+  finishedAt?: string;
+  status: 'planned' | 'in_progress' | 'completed' | 'interrupted';
+  blockIds: string[];
+  /** Bloque que debe ejecutarse a continuación dentro del combinado. */
+  currentBlockIndex?: number;
+  /** Orden planificado y tipo de cada bloque; los IDs apuntan a grupos o rutinas. */
+  plannedBlocks?: Array<{ id: string; type: 'strength' | 'cardio'; name: string }>;
 };
 
 export type PlanningSettings = {
@@ -104,6 +163,9 @@ class GymDatabase extends Dexie {
   sessions!: EntityTable<WorkoutSession, 'id'>;
   workoutLogs!: EntityTable<WorkoutExerciseLog, 'id'>;
   settings!: EntityTable<AppSetting, 'id'>;
+  cardioRoutines!: EntityTable<CardioRoutine, 'id'>;
+  cardioSessions!: EntityTable<CardioSession, 'id'>;
+  combinedSessions!: EntityTable<CombinedSession, 'id'>;
 
   constructor() {
     super('GymFlowDatabase');
@@ -140,6 +202,44 @@ class GymDatabase extends Dexie {
       sessions: 'id, groupId, startedAt, status',
       workoutLogs: 'id, sessionId, exerciseId, status, position',
       settings: 'id'
+    });
+    // v6 añade almacenamiento para cardio y sesiones combinadas sin alterar
+    // las tablas ni los registros de fuerza existentes.
+    this.version(6).stores({
+      exercises: 'id, name, muscleGroup, equipment, createdAt',
+      groups: 'id, name, createdAt',
+      groupExercises: 'id, groupId, exerciseId, [groupId+exerciseId], addedAt',
+      sessions: 'id, groupId, startedAt, status',
+      workoutLogs: 'id, sessionId, exerciseId, status, position',
+      settings: 'id',
+      cardioRoutines: 'id, name, createdAt, updatedAt',
+      cardioSessions: 'id, routineId, startedAt, status',
+      combinedSessions: 'id, startedAt, status'
+    });
+    // v7 añade la relación opcional con una sesión combinada. Los registros
+    // anteriores conservan sus datos y siguen siendo sesiones independientes.
+    this.version(7).stores({
+      exercises: 'id, name, muscleGroup, equipment, createdAt',
+      groups: 'id, name, createdAt',
+      groupExercises: 'id, groupId, exerciseId, [groupId+exerciseId], addedAt',
+      sessions: 'id, groupId, startedAt, status, combinedSessionId',
+      workoutLogs: 'id, sessionId, exerciseId, status, position',
+      settings: 'id',
+      cardioRoutines: 'id, name, createdAt, updatedAt',
+      cardioSessions: 'id, routineId, startedAt, status, combinedSessionId',
+      combinedSessions: 'id, startedAt, status'
+    });
+    // v8 permite guardar planes combinados sin iniciarlos todavía.
+    this.version(8).stores({
+      exercises: 'id, name, muscleGroup, equipment, createdAt',
+      groups: 'id, name, createdAt',
+      groupExercises: 'id, groupId, exerciseId, [groupId+exerciseId], addedAt',
+      sessions: 'id, groupId, startedAt, status, combinedSessionId',
+      workoutLogs: 'id, sessionId, exerciseId, status, position',
+      settings: 'id',
+      cardioRoutines: 'id, name, createdAt, updatedAt',
+      cardioSessions: 'id, routineId, startedAt, status, combinedSessionId',
+      combinedSessions: 'id, startedAt, status'
     });
   }
 }

@@ -4,13 +4,14 @@ import { AlertTriangle, CheckCircle2, Database, Download, HardDrive, Info, Rotat
 import { db, type AppPreferences } from '../../database/db';
 import type { WeightUnit } from '../../utils/weight';
 
-const APP_VERSION = '0.6.1';
-const TABLE_NAMES = ['exercises', 'groups', 'groupExercises', 'sessions', 'workoutLogs', 'settings'] as const;
+const APP_VERSION = '1.1.0';
+const TABLE_NAMES = ['exercises', 'groups', 'groupExercises', 'sessions', 'workoutLogs', 'settings', 'cardioRoutines', 'cardioSessions', 'combinedSessions'] as const;
+const LEGACY_TABLE_NAMES = ['exercises', 'groups', 'groupExercises', 'sessions', 'workoutLogs', 'settings'] as const;
 type BackupPayload = {
   app: 'GymFlow';
   schemaVersion: 1;
   exportedAt: string;
-  data: Record<(typeof TABLE_NAMES)[number], unknown[]>;
+  data: Record<(typeof LEGACY_TABLE_NAMES)[number], unknown[]> & Partial<Record<'cardioRoutines' | 'cardioSessions' | 'combinedSessions', unknown[]>>;
 };
 
 function defaultPreferences(): AppPreferences {
@@ -22,7 +23,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function validateBackup(value: unknown): value is BackupPayload {
   if (!isRecord(value) || value.app !== 'GymFlow' || value.schemaVersion !== 1 || !isRecord(value.data)) return false;
   const data = value.data;
-  return TABLE_NAMES.every((name) => Array.isArray(data[name]));
+  return LEGACY_TABLE_NAMES.every((name) => Array.isArray(data[name])) &&
+    ['cardioRoutines', 'cardioSessions', 'combinedSessions'].every((name) => data[name] === undefined || Array.isArray(data[name]));
 }
 
 export default function SettingsPage() {
@@ -48,12 +50,12 @@ export default function SettingsPage() {
     setBusy(true);
     setMessage(null);
     try {
-      const [exercises, groups, groupExercises, sessions, workoutLogs, settings] = await Promise.all([
-        db.exercises.toArray(), db.groups.toArray(), db.groupExercises.toArray(), db.sessions.toArray(), db.workoutLogs.toArray(), db.settings.toArray()
+      const [exercises, groups, groupExercises, sessions, workoutLogs, settings, cardioRoutines, cardioSessions, combinedSessions] = await Promise.all([
+        db.exercises.toArray(), db.groups.toArray(), db.groupExercises.toArray(), db.sessions.toArray(), db.workoutLogs.toArray(), db.settings.toArray(), db.cardioRoutines.toArray(), db.cardioSessions.toArray(), db.combinedSessions.toArray()
       ]);
       const backup: BackupPayload = {
         app: 'GymFlow', schemaVersion: 1, exportedAt: new Date().toISOString(),
-        data: { exercises, groups, groupExercises, sessions, workoutLogs, settings }
+        data: { exercises, groups, groupExercises, sessions, workoutLogs, settings, cardioRoutines, cardioSessions, combinedSessions }
       };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -78,22 +80,26 @@ export default function SettingsPage() {
       if (file.size > 50 * 1024 * 1024) throw new Error('El archivo supera el límite de 50 MB.');
       const parsed: unknown = JSON.parse(await file.text());
       if (!validateBackup(parsed)) throw new Error('El archivo no es una copia de seguridad válida de GymFlow.');
-      const rowArrays = parsed.data;
+      const rowArrays = parsed.data as Record<string, unknown[]>;
       for (const name of TABLE_NAMES) {
-        if (rowArrays[name].some((row) => !isRecord(row) || typeof row.id !== 'string')) {
+        const rows = rowArrays[name] ?? [];
+        if (!Array.isArray(rows) || rows.some((row) => !isRecord(row) || typeof row.id !== 'string')) {
           throw new Error(`La copia contiene registros no válidos en ${name}.`);
         }
       }
       const confirmed = window.confirm('La restauración sustituirá todos los datos actuales de GymFlow por los de la copia. Se recomienda descargar primero una copia de seguridad del estado actual. ¿Quieres continuar?');
       if (!confirmed) return;
-      await db.transaction('rw', [db.exercises, db.groups, db.groupExercises, db.sessions, db.workoutLogs, db.settings], async () => {
-        await Promise.all([db.exercises.clear(), db.groups.clear(), db.groupExercises.clear(), db.sessions.clear(), db.workoutLogs.clear(), db.settings.clear()]);
+      await db.transaction('rw', [db.exercises, db.groups, db.groupExercises, db.sessions, db.workoutLogs, db.settings, db.cardioRoutines, db.cardioSessions, db.combinedSessions], async () => {
+        await Promise.all([db.exercises.clear(), db.groups.clear(), db.groupExercises.clear(), db.sessions.clear(), db.workoutLogs.clear(), db.settings.clear(), db.cardioRoutines.clear(), db.cardioSessions.clear(), db.combinedSessions.clear()]);
         if (rowArrays.exercises.length) await db.exercises.bulkAdd(rowArrays.exercises as never[]);
         if (rowArrays.groups.length) await db.groups.bulkAdd(rowArrays.groups as never[]);
         if (rowArrays.groupExercises.length) await db.groupExercises.bulkAdd(rowArrays.groupExercises as never[]);
         if (rowArrays.sessions.length) await db.sessions.bulkAdd(rowArrays.sessions as never[]);
         if (rowArrays.workoutLogs.length) await db.workoutLogs.bulkAdd(rowArrays.workoutLogs as never[]);
         if (rowArrays.settings.length) await db.settings.bulkAdd(rowArrays.settings as never[]);
+        if (rowArrays.cardioRoutines?.length) await db.cardioRoutines.bulkAdd(rowArrays.cardioRoutines as never[]);
+        if (rowArrays.cardioSessions?.length) await db.cardioSessions.bulkAdd(rowArrays.cardioSessions as never[]);
+        if (rowArrays.combinedSessions?.length) await db.combinedSessions.bulkAdd(rowArrays.combinedSessions as never[]);
       });
       setMessage({ type: 'success', text: 'Copia restaurada correctamente. GymFlow ya contiene los datos recuperados.' });
     } catch (error) {

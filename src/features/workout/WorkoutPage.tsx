@@ -156,13 +156,13 @@ export default function WorkoutPage() {
       finishedAt: new Date().toISOString()
     });
     setShowFinishConfirm(false);
-    navigate('/inicio');
+    navigate(session.combinedSessionId ? `/combinados/sesion/${session.combinedSessionId}` : '/inicio');
   }
 
   if (!sessionId) return <Navigate to="/inicio" replace />;
   if (session === undefined || logs === undefined) return <div className="page"><p className="muted">Cargando entrenamiento...</p></div>;
   if (!session) return <div className="page"><h1>Entrenamiento no encontrado</h1><Link to="/grupos">Volver a grupos</Link></div>;
-  if (session.status !== 'in_progress') return <div className="page"><div className="workout-finished"><Trophy size={42}/><h1>Entrenamiento finalizado</h1><p>{session.groupName}</p><Link className="primary-button" to="/inicio">Volver al inicio</Link></div></div>;
+  if (session.status !== 'in_progress') return <div className="page"><div className="workout-finished"><Trophy size={42}/><h1>Entrenamiento finalizado</h1><p>{session.groupName}</p><Link className="primary-button" to={session.combinedSessionId ? `/combinados/sesion/${session.combinedSessionId}` : "/inicio"}> {session.combinedSessionId ? "Volver al combinado" : "Volver al inicio"}</Link></div></div>;
 
   return (
     <div className="page workout-page">
